@@ -84,6 +84,8 @@ def start_and_check_file_processing(*args, data_to_hash=None, **kwargs):
         flai_host=kwargs.get('flai_host'),
         api_url=kwargs.get('api_url'),
         read_timeout=kwargs.get('read_timeout'),
+        # Known to the caller: saves the GET /oauth/me that otherwise precedes every per-file call.
+        organization_id=kwargs.get('organization_id'),
     ).post_check_file_processing(
         flow_executions.CheckProcessingFlowNodeExecutionFile(
             flow_node_execution_id=f_n_e_id,
@@ -96,6 +98,7 @@ def start_and_check_file_processing(*args, data_to_hash=None, **kwargs):
             task_name=str(kwargs.get('task_name')),
             billing=billing_payload,
             ray_node_id=kwargs.get('ray_node_id'),
+            attempt_id=kwargs.get('attempt_id'),
         ),
         read_timeout=kwargs.get('read_timeout'),
     )

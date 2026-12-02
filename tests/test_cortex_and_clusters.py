@@ -208,7 +208,7 @@ def test_claim_next_flows_returns_typed_batch(monkeypatch):
     body = (
         '{"flows": ['
         '{"flow_execution_id": "fe1", "flow_json": {"id": "f1"}, '
-        '"start_nodes_ids": ["n1"], "cli_sdk_token": "owner-token"}, '
+        '"start_nodes_ids": ["n1"], "cli_sdk_token": "owner-token", "organization_id": "org-9"}, '
         '{"flow_execution_id": "fe2", "flow_json": {"id": "f2"}, '
         '"start_nodes_ids": ["n2"], "cli_sdk_token": "owner-token-2"}'
         ']}'
@@ -224,6 +224,9 @@ def test_claim_next_flows_returns_typed_batch(monkeypatch):
     payload = claims[0].to_payload()
     assert payload["flow_json"] == {"id": "f1"}
     assert payload["user_token"] == "owner-token"
+    # ... and the run's organization, so the worker needs no /oauth/me to address its callbacks
+    assert payload["organization_id"] == "org-9"
+    assert claims[1].to_payload()["organization_id"] is None
     # the free-slot hint rides in the request body
     assert service.client.calls[-1] == (
         "POST",
@@ -260,3 +263,50 @@ def test_check_processing_payload_allows_ray_node_id():
     )
 
     assert payload.dict()["ray_node_id"] == "ray-node-1"
+
+
+def test_known_organization_id_skips_the_oauth_me_lookup(monkeypatch):
+    # oauth_org=None: the recording client raises on any GET, i.e. on /oauth/me
+    recording = RecordingClient()
+    monkeypatch.setattr(base.client, "Client", lambda config: recording)
+
+    service = FlaiCortex(access_token="token", api_url="https://api.test", organization_id="org-7")
+    service.node_completed("node-exec-1", NodeCompleted(message="done"))
+
+    assert service.active_org_id == "org-7"
+    assert [call[:2] for call in recording.calls] == [
+        ("PATCH", "https://api.test/api/v1/organization/org-7/flow-node-executions/node-exec-1"),
+    ]
+
+
+def test_per_file_helpers_with_organization_id_never_call_oauth_me(monkeypatch):
+    from flai_sdk.tools import utils_api
+
+    recording = RecordingClient()
+    monkeypatch.setattr(base.client, "Client", lambda config: recording)
+
+    node_execution_id = "0b0e7d0c-5a43-4a8e-9a55-3f1f0a4f6c11"
+    for helper in (utils_api.start_and_check_file_processing, utils_api.finish_file_processing,
+                   utils_api.failed_file_processing):
+        helper(flow_node_execution_id=node_execution_id, filename="tile.laz", task_name="task",
+               access_token="token", api_url="https://api.test", organization_id="org-7")
+
+    url = "https://api.test/api/v1/organization/org-7/flow-node-execution-files/check-processing"
+    assert [call[:2] for call in recording.calls] == [("POST", url)] * 3
+    assert [call[2]["status"] for call in recording.calls] == ["processing", "finished", "failed"]
+
+
+def test_per_file_helpers_without_organization_id_still_look_it_up(monkeypatch):
+    from flai_sdk.tools import utils_api
+
+    recording = RecordingClient(oauth_org="org-1")
+    monkeypatch.setattr(base.client, "Client", lambda config: recording)
+
+    utils_api.start_and_check_file_processing(
+        flow_node_execution_id="0b0e7d0c-5a43-4a8e-9a55-3f1f0a4f6c11", filename="tile.laz",
+        task_name="task", access_token="token", api_url="https://api.test")
+
+    assert [call[:2] for call in recording.calls] == [
+        ("GET", "https://api.test/api/v1/oauth/me"),
+        ("POST", "https://api.test/api/v1/organization/org-1/flow-node-execution-files/check-processing"),
+    ]

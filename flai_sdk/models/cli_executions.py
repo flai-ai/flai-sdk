@@ -12,6 +12,7 @@ class CliExecution(BaseModel):
                  flow_execution_id: str       = None,
                  metadata: dict               = {},
                  cortex_version: str          = None,
+                 end_client_id: str           = None,
                 ):
         self.finished_at            = finished_at
         self.status                 = status
@@ -21,6 +22,8 @@ class CliExecution(BaseModel):
         self.flow_execution_id      = flow_execution_id
         self.metadata               = metadata
         self.cortex_version         = cortex_version
+        # the licence holder's own customer the run is for (shared licences); None: not named
+        self.end_client_id          = end_client_id
 
 
 class CliExecutionPartialUpdate(BaseModel):

@@ -93,6 +93,32 @@ The flag `--project_id / -p` can be omitted. In this case, the data will not be 
 flai-sdk download-dataset -d "59d66bfc-c2a4-4e91-91f3-2f469078297b" "downloaded files.zip"
 ```
 
+### Hand out the work in a measurement set
+
+Give the poles and spans of a measurement set to your organization's people. The token needs `read-organizations`,
+`read-users` (to list the people) and `write-projects`; a token made in the web app before `read-users` existed does
+not have it, so make a new one. Spans can be handed out only on a set that works on a flow's spans layer; on any
+other set use `what=['poles']`.
+
+```python
+from flai_sdk.api.organizations import FlaiOrganization
+from flai_sdk.api.measurement_sets import FlaiMeasurementSets
+
+people = {u['email']: u['id'] for u in FlaiOrganization().get_users() if u['status'] == 'active'}
+sets = FlaiMeasurementSets()
+
+# everything nobody has yet, a connected stretch along the lines each (preview=True shows the plan first)
+sets.assign_work(PROJECT_ID, SET_ID, [people['ana@example.com'], {'user': people['bor@example.com'], 'parts': 2}],
+                 what=['poles', 'spans'])
+
+# single poles or spans; assignee_id=None unassigns
+sets.update_poles(PROJECT_ID, SET_ID, [12, 13], assignee_id=people['ana@example.com'])
+sets.update_spans(PROJECT_ID, SET_ID, [40], assignee_id=people['bor@example.com'])
+
+# what Ana has not done yet goes to Bor
+sets.hand_over_work(PROJECT_ID, SET_ID, people['ana@example.com'], people['bor@example.com'], what=['poles', 'spans'])
+```
+
 
 ## Explore commands
 

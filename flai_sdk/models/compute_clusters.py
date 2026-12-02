@@ -71,13 +71,16 @@ class FlowClaim(BaseModel):
 
     A claim leases the next pending flow for a cluster. The token rides under
     ``user_token`` (the flow-owner token); the claim carries no ``api_url`` (the
-    head supplies ``FLAI_HOST`` from its own config) and no ``organization_id``
-    (the worker resolves org from ``user_token`` via ``/oauth/me``).
+    head supplies ``FLAI_HOST`` from its own config). ``organization_id`` is the
+    organization of the run, the one ``user_token`` was issued for: passing it to
+    a service (``FlaiService(organization_id=...)``) saves its ``/oauth/me`` lookup.
     """
 
     def __init__(self, flow_execution_id: str = None, flow_json: dict = None,
                  start_nodes_ids: list = None, user_token: str = None,
-                 cli_license_id: str = None, resume_from_node: str = None):
+                 cli_license_id: str = None, resume_from_node: str = None,
+                 organization_id: str = None):
+        self.organization_id = organization_id
         self.flow_execution_id = flow_execution_id
         self.flow_json = flow_json
         self.start_nodes_ids = start_nodes_ids
@@ -89,10 +92,11 @@ class FlowClaim(BaseModel):
         """Return the plain Mapping the Ray ``FlowExecutorActor`` consumes.
 
         The actor reads the flow via ``extract_flow_spec`` (``flow_json``) and
-        resolves auth from ``user_token``; it must be fed a dict, never this
-        model object.
+        resolves auth from ``user_token`` and ``organization_id``; it must be fed
+        a dict, never this model object.
         """
         return {
+            'organization_id': self.organization_id,
             'flow_execution_id': self.flow_execution_id,
             'flow_json': self.flow_json,
             'start_nodes_ids': self.start_nodes_ids,
